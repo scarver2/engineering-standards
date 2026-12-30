@@ -58,6 +58,9 @@ jobs:
           CHECK_BASE= bin/check || rc=$?
           test "$rc" -eq 2
 
+      - name: Verify secret scan coverage in synthetic repositories
+        run: bin/test-check
+
       - name: Run bin/check
         env:
           CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
