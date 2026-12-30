@@ -29,24 +29,28 @@ for arg in "$@"; do
 done
 
 resolve_base() {
-  local base=""
-  if [[ -n "${CHECK_BASE:-}" ]] && git rev-parse --verify --quiet "${CHECK_BASE}^{commit}" >/dev/null; then
-    base="$(git rev-parse "${CHECK_BASE}^{commit}")"
-  else
-    local default
-    default="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo "origin/main")"
-    base="$(git merge-base HEAD "$default" 2>/dev/null || true)"
+  local base="" default
+  if [[ ${CHECK_BASE+x} ]]; then
+    # CI or the caller supplied a specific base; never silently substitute one.
+    if [[ -z "$CHECK_BASE" ]] || ! base="$(git rev-parse --verify --quiet --end-of-options "${CHECK_BASE}^{commit}")"; then
+      echo "bin/check: CHECK_BASE is missing or does not resolve to a commit; refusing a narrower scan" >&2
+      return 2
+    fi
+    printf '%s\n' "$base"
+    return
   fi
-  # On the default branch itself, check the latest commit.
+  default="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || echo "origin/main")"
+  base="$(git merge-base HEAD "$default" 2>/dev/null || true)"
+  # On the default branch itself, check the latest commit (local heuristic only).
   if [[ -n "$base" && "$base" == "$(git rev-parse HEAD)" ]]; then
     base="$(git rev-parse --verify --quiet 'HEAD~1^{commit}' || true)"
   fi
-  echo "$base"
+  printf '%s\n' "$base"
 }
 
 BASE=""
 if [[ "$FULL" == false ]]; then
-  BASE="$(resolve_base)"
+  BASE="$(resolve_base)" || exit $?
   [[ -z "$BASE" ]] && FULL=true
 fi
 
